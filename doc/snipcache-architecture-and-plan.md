@@ -409,7 +409,8 @@ implementation `GitHubContentRepository`:
   returns decoded content and SHA.
 - Write: `CreateFile` / `UpdateFile` with `Author = (Keycloak display name,
   email)` and `Committer = (GitHub:CommitterName, GitHub:CommitterEmail)`,
-  default `SnipCache` / `noreply@snipcache.duckdns.org`. The author name is
+  default `SnipCache` / `noreply@snipcache.duckdns.org`. Empty content is valid
+  for both creates and updates. The author name is
   `name`, else `preferred_username`; without an `email` claim the committer
   address is used. Conflicts map to HTTP 409: a create on an existing path
   (GitHub 422), a stale SHA (GitHub 409) and an update of a deleted file

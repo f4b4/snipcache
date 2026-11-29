@@ -158,6 +158,25 @@ public class GitHubContentRepositoryTests
         Assert.Contains("\"sha\":\"oldblob\"", Assert.IsType<string>(Assert.Single(http.Requests).Body));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("oldblob")]
+    public async Task Put_EmptyContent_SendsEmptyBase64AndBranch(string? sha)
+    {
+        http.Respond(sha is null ? HttpStatusCode.Created : HttpStatusCode.OK, PutResponse("a.md"));
+
+        var result = await repository.PutFileAsync("a.md", "", sha, "Save a.md", Author, Ct);
+
+        Assert.Equal(sha is null, result.Created);
+        var body = Assert.IsType<string>(Assert.Single(http.Requests).Body);
+        Assert.Contains("\"content\":\"\"", body);
+        Assert.Contains("\"branch\":\"main\"", body);
+        if (sha is not null)
+            Assert.Contains("\"sha\":\"oldblob\"", body);
+        else
+            Assert.DoesNotContain("\"sha\"", body);
+    }
+
     [Fact]
     public async Task Create_OverExistingFile_IsConflict()
     {

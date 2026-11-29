@@ -94,13 +94,15 @@ public sealed class GitHubContentRepository(
 
         try
         {
+            // Octokit's branch-taking constructors reject empty content; setting Branch
+            // separately allows the Contents API to receive an empty Base64 string.
             var changes = sha is null
                 ? await Call(() => client.Repository.Content.CreateFile(
                     github.Owner, github.Repository, path,
-                    new CreateFileRequest(message, content, github.Branch) { Author = commitAuthor, Committer = committer }))
+                    new CreateFileRequest(message, content) { Branch = github.Branch, Author = commitAuthor, Committer = committer }))
                 : await Call(() => client.Repository.Content.UpdateFile(
                     github.Owner, github.Repository, path,
-                    new UpdateFileRequest(message, content, sha, github.Branch) { Author = commitAuthor, Committer = committer }));
+                    new UpdateFileRequest(message, content, sha) { Branch = github.Branch, Author = commitAuthor, Committer = committer }));
 
             logger.LogInformation("Committed {Path} to {Repository} as {Commit} by {Author}",
                 path, github.FullName, changes.Commit.Sha, author.Name);

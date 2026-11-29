@@ -4,5 +4,7 @@
     { "path": "../snipcache-template", "name": "snipcache-template" },
     { "path": "../snipcache-content-f4b4", "name": "snipcache-content-f4b4" }
   ],
-  "settings": {}
+  "settings": {
+    "dotnet.defaultSolution": "snipcache/SnipCache.slnx"
+  }
 }
