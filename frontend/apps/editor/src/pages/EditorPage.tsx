@@ -31,6 +31,7 @@ export function EditorPage() {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [selectedFolder, setSelectedFolder] = useState<string>();
   const [dialog, setDialog] = useState<"file" | "folder">();
+  const [treeOpen, setTreeOpen] = useState(false);
 
   // Reveal each newly opened file in the tree (adjusted during render).
   const [revealed, setRevealed] = useState<string>();
@@ -55,6 +56,7 @@ export function EditorPage() {
 
   function created(path: string) {
     setDialog(undefined);
+    setTreeOpen(false);
     expand(ancestorFolders(path));
     navigate(editRoute(path));
   }
@@ -67,10 +69,31 @@ export function EditorPage() {
   const targetFolder = selectedFolder ?? (openFile ? parentPath(openFile) : "");
 
   return (
-    <div className="flex h-full flex-col">
-      <AppHeader repository={config.data?.repository} branch={config.data?.branch} />
-      <div className="flex min-h-0 flex-1">
-        <aside className="flex w-72 shrink-0 flex-col border-r border-border bg-surface-raised">
+    <div
+      className="flex h-full flex-col"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && treeOpen && !dialog) setTreeOpen(false);
+      }}
+    >
+      <AppHeader
+        repository={config.data?.repository}
+        branch={config.data?.branch}
+        treeOpen={treeOpen}
+        onToggleTree={() => setTreeOpen((open) => !open)}
+      />
+      <div className="relative flex min-h-0 flex-1">
+        {treeOpen && (
+          <button
+            type="button"
+            aria-label="Close file tree"
+            className="absolute inset-0 z-10 bg-black/40 md:hidden"
+            onClick={() => setTreeOpen(false)}
+          />
+        )}
+        <aside
+          id="file-tree"
+          className={`${treeOpen ? "flex" : "hidden"} absolute inset-y-0 left-0 z-20 w-72 max-w-full shrink-0 flex-col border-r border-border bg-surface-raised md:static md:flex`}
+        >
           <div className="flex gap-2 border-b border-border p-2">
             <Button onClick={() => setDialog("file")} disabled={!nodes}>
               New file
@@ -96,7 +119,10 @@ export function EditorPage() {
                 openFile={openFile}
                 expanded={expanded}
                 onFolderClick={toggleFolder}
-                onFileClick={(path) => navigate(editRoute(path))}
+                onFileClick={(path) => {
+                  setTreeOpen(false);
+                  navigate(editRoute(path));
+                }}
               />
             )}
           </div>

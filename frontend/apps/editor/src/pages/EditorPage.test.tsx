@@ -68,6 +68,37 @@ describe("EditorPage", () => {
     expect(screen.queryByRole("button", { name: "vacuum.sql" })).not.toBeInTheDocument();
   });
 
+  it("toggles the narrow-screen tree and dismisses it with Escape or the backdrop", async () => {
+    const user = userEvent.setup();
+    renderAt(<EditorPage />, "/");
+
+    const menu = screen.getByRole("button", { name: "Open file tree" });
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+    expect(menu).toHaveAttribute("aria-controls", "file-tree");
+
+    await user.click(menu);
+    expect(menu).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{Escape}");
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(menu);
+    const closeButtons = screen.getAllByRole("button", { name: "Close file tree" });
+    await user.click(closeButtons[1]);
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("closes the narrow-screen tree after opening a file", async () => {
+    const user = userEvent.setup();
+    renderAt(<EditorPage />, "/");
+
+    const menu = screen.getByRole("button", { name: "Open file tree" });
+    await user.click(menu);
+    await user.click(screen.getByRole("button", { name: "README.md" }));
+
+    expect(screen.getByText("editing README.md")).toBeInTheDocument();
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("opens a deep link and reveals the file in the tree", () => {
     renderAt(<EditorPage />, "/edit/KI-Chats/Codebl%C3%B6cke%20in%20Markdown.md");
 

@@ -452,7 +452,8 @@ path validation, title and message defaults, 409 mapping, endpoint tests with
   buttons; right pane Monaco with file name, dirty marker, Save button, link
   "View on site" built from `siteBaseUrl` and the same slug rule as
   prepare-content (`pageUrl` from the workspace package
-  `@snipcache/content-rules`, created in phase 1).
+  `@snipcache/content-rules`, created in phase 1). On narrow screens the tree
+  opens from the header menu as an overlay and closes when a file is selected.
 - Monaco language from extension: markdown, powershell, shell, bat, sql, json,
   yaml, xml, plaintext.
 - Save: Ctrl+S or button → `PUT` with the loaded SHA. On 409 show a dialog:
