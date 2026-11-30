@@ -228,7 +228,8 @@ commit per save), and offers a bot endpoint `POST /bot/snippets` with an API key
   block, a copy-whole-file button and a raw link.
 - Titles: Markdown pages use frontmatter `title`, else first H1 (removed from the
   body), else file name without extension; other files use the full file name.
-- Git writes: GitHub Contents API with the file SHA for conflict detection; folders
+- Git writes: GitHub Contents API with the file SHA for save conflict detection;
+  deletion uses Git Trees and a non-forced branch update in one commit. Folders
   are created by adding a `README.md`, which becomes the folder's index page.
 - Auth code is **copied** from the Cestius repo
   (`/run/media/chris/Projects/github/cestius/main`): `backend/shared/CestiusAuth`
@@ -238,7 +239,7 @@ commit per save), and offers a bot endpoint `POST /bot/snippets` with an API key
   Vitest + RTL, Tailwind v4, systemd + nginx deploy scripts).
 - Runtime: .NET 10, Node >= 22.12 (build-time only, not pinned except in
   `build-site.yml`), pnpm, React 19, TypeScript.
-- v1 editor scope: open, edit, save, new file, new folder. Rename/move/delete,
+- v1 editor scope: open, edit, save, create and delete files and folders. Rename/move,
   preview, tags, images, MCP server and GitHub App auth are backlog.
 
 ## Conventions

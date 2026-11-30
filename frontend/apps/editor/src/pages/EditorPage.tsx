@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useGetConfig, useGetTree } from "../api/generated/editor";
 import { errorStatus } from "../api/mutator";
@@ -6,6 +6,7 @@ import { AppHeader } from "../components/AppHeader";
 import { Button } from "../components/Button";
 import { NewFileDialog } from "../features/create/NewFileDialog";
 import { NewFolderDialog } from "../features/create/NewFolderDialog";
+import { DeleteDialog } from "../features/delete/DeleteDialog";
 import type { ExistingPaths } from "../features/create/validation";
 import { EditorPane } from "../features/editor/EditorPane";
 import { ancestorFolders, buildTree } from "../features/tree/buildTree";
@@ -31,7 +32,12 @@ export function EditorPage() {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [selectedFolder, setSelectedFolder] = useState<string>();
   const [dialog, setDialog] = useState<"file" | "folder">();
+  const [deleteTarget, setDeleteTarget] = useState<{ path: string; type: "file" | "dir" }>();
+  const [dirtyFile, setDirtyFile] = useState<{ path: string; dirty: boolean }>();
   const [treeOpen, setTreeOpen] = useState(false);
+  const setDirtyState = useCallback((path: string, dirty: boolean) => {
+    setDirtyFile((previous) => previous?.path === path && previous.dirty === dirty ? previous : { path, dirty });
+  }, []);
 
   // Reveal each newly opened file in the tree (adjusted during render).
   const [revealed, setRevealed] = useState<string>();
@@ -67,12 +73,16 @@ export function EditorPage() {
 
   // New items go into the clicked folder, else next to the open file.
   const targetFolder = selectedFolder ?? (openFile ? parentPath(openFile) : "");
+  const selectedPath = selectedFolder ?? openFile;
+  const selectedNode = nodes?.find((node) => node.path === selectedPath);
+  const deletionBlocked = !!selectedNode && !!openFile && dirtyFile?.path === openFile && dirtyFile.dirty &&
+    (selectedNode.path === openFile || (selectedNode.type === "dir" && openFile.startsWith(selectedNode.path + "/")));
 
   return (
     <div
       className="flex h-full flex-col"
       onKeyDown={(event) => {
-        if (event.key === "Escape" && treeOpen && !dialog) setTreeOpen(false);
+        if (event.key === "Escape" && treeOpen && !dialog && !deleteTarget) setTreeOpen(false);
       }}
     >
       <AppHeader
@@ -92,6 +102,7 @@ export function EditorPage() {
         )}
         <aside
           id="file-tree"
+          inert={!!deleteTarget}
           className={`${treeOpen ? "flex" : "hidden"} absolute inset-y-0 left-0 z-20 w-72 max-w-full shrink-0 flex-col border-r border-border bg-surface-raised md:static md:flex`}
         >
           <div className="flex gap-2 border-b border-border p-2">
@@ -100,6 +111,13 @@ export function EditorPage() {
             </Button>
             <Button onClick={() => setDialog("folder")} disabled={!nodes}>
               New folder
+            </Button>
+            <Button
+              onClick={() => { if (selectedNode) setDeleteTarget({ path: selectedNode.path, type: selectedNode.type }); }}
+              disabled={!selectedNode || deletionBlocked}
+              title={deletionBlocked ? "Save or discard the open file's changes first." : "Delete selected item"}
+            >
+              Delete
             </Button>
           </div>
           <div className="min-h-0 flex-1 overflow-auto py-1">
@@ -120,6 +138,7 @@ export function EditorPage() {
                 expanded={expanded}
                 onFolderClick={toggleFolder}
                 onFileClick={(path) => {
+                  setSelectedFolder(undefined);
                   setTreeOpen(false);
                   navigate(editRoute(path));
                 }}
@@ -127,9 +146,10 @@ export function EditorPage() {
             )}
           </div>
         </aside>
-        <main className="min-w-0 flex-1">
+        <main className="min-w-0 flex-1" inert={!!deleteTarget}>
           {openFile ? (
-            <EditorPane key={openFile} path={openFile} siteBaseUrl={config.data?.siteBaseUrl} />
+            <EditorPane key={openFile} path={openFile} siteBaseUrl={config.data?.siteBaseUrl}
+              onDirtyChange={setDirtyState} />
           ) : (
             <div className="flex h-full items-center justify-center p-6 text-sm text-content-muted">
               Open a file from the tree, or create a new one.
@@ -144,6 +164,17 @@ export function EditorPage() {
       {dialog === "folder" && (
         <NewFolderDialog folder={targetFolder} existing={existing} onClose={() => setDialog(undefined)} onCreated={created} />
       )}
+      {deleteTarget && (
+        <DeleteDialog path={deleteTarget.path} type={deleteTarget.type} onClose={() => setDeleteTarget(undefined)}
+          onDeleted={() => {
+            if (openFile === deleteTarget.path || (deleteTarget.type === "dir" && openFile?.startsWith(deleteTarget.path + "/"))) {
+              navigate("/", { replace: true });
+            }
+            setSelectedFolder(undefined);
+            setDeleteTarget(undefined);
+          }} />
+      )}
     </div>
   );
+
 }

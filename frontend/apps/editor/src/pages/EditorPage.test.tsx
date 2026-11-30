@@ -1,25 +1,33 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useGetConfig, useGetTree } from "../api/generated/editor";
+import { getDeleteSnapshot, useGetConfig, useGetTree } from "../api/generated/editor";
 import { ApiError } from "../api/mutator";
 import { renderAt } from "../test/render";
 import { EditorPage } from "./EditorPage";
 
+const deleteItem = vi.fn();
 vi.mock("../api/generated/editor", () => ({
   useGetConfig: vi.fn(),
   useGetTree: vi.fn(),
   useSaveFile: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useCreateFolder: () => ({ mutateAsync: vi.fn(), isPending: false }),
   getGetTreeQueryKey: () => ["/api/tree"],
+  getDeleteSnapshot: vi.fn(),
+  useDeleteItem: () => ({ mutateAsync: deleteItem, isPending: false }),
 }));
 
 // The pane has its own tests; here it only shows which file is open.
 vi.mock("../features/editor/EditorPane", () => ({
-  EditorPane: ({ path }: { path: string }) => <p>editing {path}</p>,
+  EditorPane: ({ path, onDirtyChange }: { path: string; onDirtyChange: (path: string, dirty: boolean) => void }) => (
+    <><p>editing {path}</p><button onClick={() => onDirtyChange(path, true)}>Make dirty</button></>
+  ),
 }));
 
 beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(getDeleteSnapshot).mockResolvedValue({ sha: "snapshot" });
+  deleteItem.mockResolvedValue(undefined);
   vi.mocked(useGetConfig).mockReturnValue({
     data: { siteBaseUrl: "https://owner.github.io/content", repository: "owner/content", branch: "main" },
     error: null,
@@ -119,6 +127,15 @@ describe("EditorPage", () => {
     expect(screen.getByLabelText("Folder")).toHaveValue("SQL");
   });
 
+  it("selects the open file again when it is clicked after a folder", async () => {
+    const user = userEvent.setup();
+    renderAt(<EditorPage />, "/edit/README.md");
+    await user.click(screen.getByRole("button", { name: "SQL" }));
+    await user.click(screen.getByRole("button", { name: "README.md" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByRole("dialog", { name: "Delete file?" })).toHaveTextContent("README.md");
+  });
+
   it("sends users without the editor role to the unauthorized page", () => {
     vi.mocked(useGetTree).mockReturnValue({
       data: undefined,
@@ -130,5 +147,74 @@ describe("EditorPage", () => {
     renderAt(<EditorPage />, "/");
 
     expect(screen.getByText("unauthorized page")).toBeInTheDocument();
+  });
+
+  it("confirms a file deletion and returns to the empty editor", async () => {
+    const user = userEvent.setup();
+    const { router } = renderAt(<EditorPage />, "/edit/README.md");
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete file?" });
+    expect(dialog).toHaveTextContent("README.md");
+    expect(deleteItem).not.toHaveBeenCalled();
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Delete" })).toBeEnabled());
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    expect(deleteItem).toHaveBeenCalledWith({ data: { path: "README.md", type: "file", sha: "snapshot" } });
+  });
+
+  it("warns about recursive deletion and cancel leaves everything unchanged", async () => {
+    const user = userEvent.setup();
+    renderAt(<EditorPage />, "/edit/README.md");
+    await user.click(screen.getByRole("button", { name: "SQL" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete folder?" });
+    expect(dialog).toHaveTextContent("all files and folders inside it");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(deleteItem).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("closes the open file when its parent folder is deleted", async () => {
+    const user = userEvent.setup();
+    const { router } = renderAt(<EditorPage />, "/edit/SQL/Postgres/vacuum.sql");
+    await user.click(screen.getByRole("button", { name: "SQL" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete folder?" });
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Delete" })).toBeEnabled());
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    expect(deleteItem).toHaveBeenCalledWith({ data: { path: "SQL", type: "dir", sha: "snapshot" } });
+  });
+
+  it("does not allow deletion when the safety check fails", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getDeleteSnapshot).mockRejectedValue(new Error("Hidden files"));
+    renderAt(<EditorPage />, "/");
+    await user.click(screen.getByRole("button", { name: "SQL" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = screen.getByRole("dialog");
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Hidden files");
+    expect(within(dialog).getByRole("button", { name: "Delete" })).toBeDisabled();
+    expect(deleteItem).not.toHaveBeenCalled();
+  });
+
+  it("blocks deletion of a folder containing the open file with unsaved edits", async () => {
+    const user = userEvent.setup();
+    renderAt(<EditorPage />, "/edit/SQL/Postgres/vacuum.sql");
+    await user.click(screen.getByRole("button", { name: "Make dirty" }));
+    await user.click(screen.getByRole("button", { name: "SQL" }));
+    expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
+  });
+
+  it("shows a deletion error without navigating away", async () => {
+    const user = userEvent.setup();
+    deleteItem.mockRejectedValue(new Error("Item changed"));
+    const { router } = renderAt(<EditorPage />, "/edit/README.md");
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = screen.getByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Delete" })).toBeEnabled());
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Item changed");
+    expect(router.state.location.pathname).toBe("/edit/README.md");
   });
 });

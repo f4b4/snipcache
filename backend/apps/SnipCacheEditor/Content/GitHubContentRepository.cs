@@ -7,10 +7,10 @@ using Octokit;
 namespace SnipCacheEditor;
 
 /// <summary>
-/// <see cref="IContentRepository"/> over the GitHub REST API (Octokit.net). Reads use the
-/// Git Trees and Contents APIs; every write is one Contents API commit with the user as
-/// author and SnipCache as committer. The tree is cached for 30 seconds and dropped after
-/// every write attempt.
+/// <see cref="IContentRepository"/> over the GitHub REST API (Octokit.net). Saves use the
+/// Contents API; deletes rebuild Git trees and update the branch without forcing. Each
+/// write creates one commit with the user as author and SnipCache as committer. The tree
+/// is cached for 30 seconds and dropped after every write attempt.
 /// </summary>
 public sealed class GitHubContentRepository(
     IGitHubClient client,
@@ -111,8 +111,6 @@ public sealed class GitHubContentRepository(
         }
         catch (ContentBackendException ex) when (IsConflict(ex.InnerException))
         {
-            // Create on an existing path: 422 "sha wasn't supplied". Update with a stale SHA:
-            // 409. Update of a file deleted in the meantime: 404 or 422.
             throw new ContentConflictException(sha is null
                 ? $"{path} already exists."
                 : $"{path} changed on GitHub since it was opened.", ex.InnerException);
@@ -123,6 +121,86 @@ public sealed class GitHubContentRepository(
         }
     }
 
+    public async Task<string> GetDeletionShaAsync(string path, NodeType type, CancellationToken ct)
+    {
+        var tree = await Call(() => client.Git.Tree.GetRecursive(github.Owner, github.Repository, github.Branch));
+        return DeletionEntry(tree, path, type).Sha;
+    }
+
+    public async Task DeleteAsync(string path, NodeType type, string sha, CommitIdentity author, CancellationToken ct)
+    {
+        try
+        {
+            var reference = await Call(() => client.Git.Reference.Get(github.Owner, github.Repository, $"heads/{github.Branch}"));
+            var parent = await Call(() => client.Git.Commit.Get(github.Owner, github.Repository, reference.Object.Sha));
+            var tree = await Call(() => client.Git.Tree.GetRecursive(github.Owner, github.Repository, parent.Tree.Sha));
+            var target = DeletionEntry(tree, path, type);
+            if (target.Sha != sha)
+                throw new ContentConflictException($"{path} changed on GitHub since deletion was requested.");
+
+            // Rebuild only the target's ancestor trees, retaining every other entry by SHA.
+            var parts = path.Split('/');
+            string? childSha = null;
+            for (var depth = parts.Length - 1; depth >= 0; depth--)
+            {
+                var folder = string.Join('/', parts.Take(depth));
+                var prefix = folder.Length == 0 ? "" : folder + "/";
+                var childPath = prefix + parts[depth];
+                var newTree = new NewTree();
+                foreach (var item in tree.Tree.Where(item =>
+                    item.Path.StartsWith(prefix, StringComparison.Ordinal)
+                    && !item.Path[prefix.Length..].Contains('/')))
+                {
+                    if (item.Path == childPath && childSha is null) continue;
+                    newTree.Tree.Add(new NewTreeItem
+                    {
+                        Path = item.Path[prefix.Length..],
+                        Mode = item.Mode,
+                        Type = item.Type.Value,
+                        Sha = item.Path == childPath ? childSha : item.Sha,
+                    });
+                }
+                if (newTree.Tree.Count == 0 && depth > 0)
+                    childSha = null;
+                else
+                    childSha = (await Call(() => client.Git.Tree.Create(github.Owner, github.Repository, newTree))).Sha;
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            var commit = new NewCommit($"Delete {(type == NodeType.Dir ? "folder " : "")}{path}", childSha!, parent.Sha)
+            {
+                Author = new Committer(author.Name, author.Email, now),
+                Committer = new Committer(github.CommitterName, github.CommitterEmail, now),
+            };
+            var created = await Call(() => client.Git.Commit.Create(github.Owner, github.Repository, commit));
+            await Call(() => client.Git.Reference.Update(github.Owner, github.Repository,
+                $"heads/{github.Branch}", new ReferenceUpdate(created.Sha, false)));
+            logger.LogInformation("Deleted {Path} from {Repository} as {Commit} by {Author}",
+                path, github.FullName, created.Sha, author.Name);
+        }
+        catch (ContentBackendException ex) when (IsConflict(ex.InnerException))
+        {
+            throw new ContentConflictException($"{path} or the branch changed on GitHub; refresh and try again.", ex.InnerException);
+        }
+        finally
+        {
+            cache.Remove(treeCacheKey);
+        }
+    }
+
+    private static TreeItem DeletionEntry(Octokit.TreeResponse tree, string path, NodeType type)
+    {
+        if (tree.Truncated)
+            throw new ContentConflictException("The repository tree is too large to safely delete this item.");
+        var entry = tree.Tree.FirstOrDefault(item => item.Path == path);
+        if (entry is null || entry.Type.Value != (type == NodeType.Dir ? TreeType.Tree : TreeType.Blob))
+            throw new ContentConflictException($"{path} no longer exists as the selected type.");
+        if (type == NodeType.Dir && tree.Tree.Any(item =>
+            item.Path.StartsWith(path + "/", StringComparison.Ordinal)
+            && (!ContentPath.IsVisible(item.Path) || item.Type.Value == TreeType.Commit)))
+            throw new ContentConflictException($"{path} contains hidden files or submodules and cannot be deleted in the editor.");
+        return entry;
+    }
     private static bool IsConflict(Exception? ex) =>
         ex is ApiValidationException or NotFoundException
         || ex is ApiException { StatusCode: HttpStatusCode.Conflict };

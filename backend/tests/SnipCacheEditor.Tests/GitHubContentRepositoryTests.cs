@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -220,6 +221,110 @@ public class GitHubContentRepositoryTests
         Assert.Contains("500", ex.Message);
     }
 
+    [Fact]
+    public async Task DeleteFolder_RebuildsTreesAndUpdatesBranchInOneCommit()
+    {
+        http.RespondSequence(
+            (HttpStatusCode.OK, """{"ref":"refs/heads/main","object":{"sha":"parent","type":"commit"}}"""),
+            (HttpStatusCode.OK, """{"sha":"parent","tree":{"sha":"root"}}"""),
+            (HttpStatusCode.OK, """
+                {"sha":"root","truncated":false,"tree":[
+                  {"path":"A","mode":"040000","type":"tree","sha":"a"},
+                  {"path":"A/target","mode":"040000","type":"tree","sha":"target"},
+                  {"path":"A/target/x.md","mode":"100644","type":"blob","sha":"x"},
+                  {"path":"A/keep.md","mode":"100644","type":"blob","sha":"keep"},
+                  {"path":".github","mode":"040000","type":"tree","sha":"hidden"}
+                ]}
+                """),
+            (HttpStatusCode.Created, """{"sha":"new-a","tree":[]}"""),
+            (HttpStatusCode.Created, """{"sha":"new-root","tree":[]}"""),
+            (HttpStatusCode.Created, """{"sha":"new-commit"}"""),
+            (HttpStatusCode.OK, """{"ref":"refs/heads/main","object":{"sha":"new-commit","type":"commit"}}"""));
+
+        await repository.DeleteAsync("A/target", NodeType.Dir, "target", Author, Ct);
+
+        Assert.Equal(7, http.Requests.Count);
+        using var subtree = JsonDocument.Parse(Assert.IsType<string>(http.Requests[3].Body));
+        var entries = subtree.RootElement.GetProperty("tree").EnumerateArray().ToArray();
+        Assert.Single(entries);
+        Assert.Equal("keep.md", entries[0].GetProperty("path").GetString());
+        using var root = JsonDocument.Parse(Assert.IsType<string>(http.Requests[4].Body));
+        var rootEntries = root.RootElement.GetProperty("tree").EnumerateArray().ToArray();
+        Assert.Contains(rootEntries, e => e.GetProperty("path").GetString() == ".github" && e.GetProperty("sha").GetString() == "hidden");
+        Assert.Contains(rootEntries, e => e.GetProperty("path").GetString() == "A" && e.GetProperty("sha").GetString() == "new-a");
+        var commit = Assert.IsType<string>(http.Requests[5].Body);
+        Assert.Contains("\"message\":\"Delete folder A/target\"", commit);
+        Assert.Contains("\"name\":\"Ada Lovelace\"", commit);
+        using var update = JsonDocument.Parse(Assert.IsType<string>(http.Requests[6].Body));
+        Assert.False(update.RootElement.GetProperty("force").GetBoolean());
+    }
+
+    [Fact]
+    public async Task DeleteFolder_RejectsHiddenOrTruncatedTrees()
+    {
+        http.Respond(HttpStatusCode.OK, """
+            {"sha":"root","truncated":false,"tree":[
+              {"path":"A","mode":"040000","type":"tree","sha":"a"},
+              {"path":"A/.private","mode":"100644","type":"blob","sha":"secret"}]}
+            """);
+        await Assert.ThrowsAsync<ContentConflictException>(() => repository.GetDeletionShaAsync("A", NodeType.Dir, Ct));
+        http.Respond(HttpStatusCode.OK, """{"sha":"root","truncated":true,"tree":[]}""");
+        await Assert.ThrowsAsync<ContentConflictException>(() => repository.GetDeletionShaAsync("A", NodeType.Dir, Ct));
+    }
+
+    [Fact]
+    public async Task Delete_StaleSnapshotDoesNotWrite()
+    {
+        http.RespondSequence(
+            (HttpStatusCode.OK, """{"ref":"refs/heads/main","object":{"sha":"parent","type":"commit"}}"""),
+            (HttpStatusCode.OK, """{"sha":"parent","tree":{"sha":"root"}}"""),
+            (HttpStatusCode.OK, """{"sha":"root","truncated":false,"tree":[{"path":"a.md","mode":"100644","type":"blob","sha":"new"}]}"""));
+
+        await Assert.ThrowsAsync<ContentConflictException>(() => repository.DeleteAsync("a.md", NodeType.File, "old", Author, Ct));
+        Assert.Equal(3, http.Requests.Count);
+    }
+
+    [Fact]
+    public async Task DeleteLastNestedFile_PrunesEmptyFoldersAndDetectsBranchRace()
+    {
+        http.RespondSequence(
+            (HttpStatusCode.OK, """{"ref":"refs/heads/main","object":{"sha":"parent","type":"commit"}}"""),
+            (HttpStatusCode.OK, """{"sha":"parent","tree":{"sha":"root"}}"""),
+            (HttpStatusCode.OK, """
+                {"sha":"root","truncated":false,"tree":[
+                  {"path":"A","mode":"040000","type":"tree","sha":"a"},
+                  {"path":"A/x.md","mode":"100644","type":"blob","sha":"x"},
+                  {"path":"keep.md","mode":"100644","type":"blob","sha":"keep"}]}
+                """),
+            (HttpStatusCode.Created, """{"sha":"new-root","tree":[]}"""),
+            (HttpStatusCode.Created, """{"sha":"new-commit"}"""),
+            (HttpStatusCode.UnprocessableEntity, """{"message":"Update is not a fast forward"}"""));
+
+        await Assert.ThrowsAsync<ContentConflictException>(() => repository.DeleteAsync("A/x.md", NodeType.File, "x", Author, Ct));
+        using var root = JsonDocument.Parse(Assert.IsType<string>(http.Requests[3].Body));
+        var entries = root.RootElement.GetProperty("tree").EnumerateArray().ToArray();
+        Assert.Single(entries);
+        Assert.Equal("keep.md", entries[0].GetProperty("path").GetString());
+        Assert.Equal(6, http.Requests.Count);
+    }
+
+    [Fact]
+    public async Task DeleteLastFile_CreatesAnEmptyRootTree()
+    {
+        http.RespondSequence(
+            (HttpStatusCode.OK, """{"ref":"refs/heads/main","object":{"sha":"parent","type":"commit"}}"""),
+            (HttpStatusCode.OK, """{"sha":"parent","tree":{"sha":"root"}}"""),
+            (HttpStatusCode.OK, """{"sha":"root","truncated":false,"tree":[{"path":"a.md","mode":"100644","type":"blob","sha":"a"}]}"""),
+            (HttpStatusCode.Created, """{"sha":"empty-root","tree":[]}"""),
+            (HttpStatusCode.Created, """{"sha":"new-commit"}"""),
+            (HttpStatusCode.OK, """{"ref":"refs/heads/main","object":{"sha":"new-commit","type":"commit"}}"""));
+
+        await repository.DeleteAsync("a.md", NodeType.File, "a", Author, Ct);
+
+        using var root = JsonDocument.Parse(Assert.IsType<string>(http.Requests[3].Body));
+        Assert.Empty(root.RootElement.GetProperty("tree").EnumerateArray());
+    }
+
     private static string FileResponse(string path, string content) => $$"""
         {"type":"file","encoding":"base64","name":"{{Path.GetFileName(path)}}","path":"{{path}}","sha":"blobsha",
          "size":{{Encoding.UTF8.GetByteCount(content)}},"content":"{{Convert.ToBase64String(Encoding.UTF8.GetBytes(content))}}\n"}
@@ -235,15 +340,21 @@ public class GitHubContentRepositoryTests
 internal sealed class FakeGitHubHttp : IHttpClient
 {
     private (HttpStatusCode Status, string Body) next = (HttpStatusCode.InternalServerError, "{}");
+    private readonly Queue<(HttpStatusCode Status, string Body)> sequence = new();
 
     public List<IRequest> Requests { get; } = [];
 
     public void Respond(HttpStatusCode status, string body) => next = (status, body);
+    public void RespondSequence(params (HttpStatusCode Status, string Body)[] responses)
+    {
+        foreach (var response in responses) sequence.Enqueue(response);
+    }
 
     public Task<IResponse> Send(IRequest request, CancellationToken cancellationToken, Func<object, object>? preprocessResponseBody = null)
     {
         Requests.Add(request);
-        return Task.FromResult<IResponse>(new CannedResponse(next.Status, next.Body));
+        var response = sequence.Count > 0 ? sequence.Dequeue() : next;
+        return Task.FromResult<IResponse>(new CannedResponse(response.Status, response.Body));
     }
 
     public void SetRequestTimeout(TimeSpan timeout)

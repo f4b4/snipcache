@@ -42,6 +42,39 @@ internal static class ContentEndpoints
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status502BadGateway);
+
+        api.MapPost("/delete-snapshot", DeleteSnapshot)
+            .WithName("GetDeleteSnapshot")
+            .Produces<DeleteSnapshotResponse>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status502BadGateway);
+
+        api.MapPost("/delete", Delete)
+            .WithName("DeleteItem")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status502BadGateway);
+    }
+
+    private static async Task<IResult> DeleteSnapshot(DeleteSnapshotRequest request, IContentRepository repository, CancellationToken ct)
+    {
+        if (!ContentPath.TryNormalize(request.Path, out var path, out var error)) return PathProblem(error);
+        if (request.Type is not { } type || !Enum.IsDefined(type)) return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["type"] = ["Invalid item type."] });
+        return TypedResults.Ok(new DeleteSnapshotResponse(await repository.GetDeletionShaAsync(path, type, ct)));
+    }
+
+    private static async Task<IResult> Delete(
+        DeleteItemRequest request, ClaimsPrincipal user, IContentRepository repository,
+        IOptions<GitHubOptions> github, CancellationToken ct)
+    {
+        if (!ContentPath.TryNormalize(request.Path, out var path, out var error)) return PathProblem(error);
+        if (request.Type is not { } type || !Enum.IsDefined(type)) return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["type"] = ["Invalid item type."] });
+        if (string.IsNullOrWhiteSpace(request.Sha))
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["sha"] = ["The SHA is required."] });
+        await repository.DeleteAsync(path, type, request.Sha, CommitAuthors.FromPrincipal(user, github.Value.CommitterEmail), ct);
+        return TypedResults.NoContent();
     }
 
     private static async Task<IResult> GetFile(string? path, IContentRepository repository, CancellationToken ct)
@@ -127,6 +160,10 @@ public sealed record SaveFileRequest(string Content, string? Sha, string? Messag
 /// <param name="Path">Folder path, e.g. <c>SQL/Postgres</c>.</param>
 /// <param name="Title">H1 of the folder's README.md; defaults to the folder name.</param>
 public sealed record CreateFolderRequest(string Path, string? Title);
+
+public sealed record DeleteSnapshotRequest(string Path, NodeType? Type);
+public sealed record DeleteSnapshotResponse(string Sha);
+public sealed record DeleteItemRequest(string Path, NodeType? Type, string Sha);
 
 /// <summary>Result of a save: the file's new SHA and the commit it is in.</summary>
 public sealed record SaveFileResponse(string Path, string Sha, string CommitSha, string CommitUrl)

@@ -29,6 +29,7 @@ interface EditorPaneProps {
   path: string;
   /** Pages URL of the content site, for "View on site". */
   siteBaseUrl: string | undefined;
+  onDirtyChange?: (path: string, dirty: boolean) => void;
 }
 
 /**
@@ -36,7 +37,7 @@ interface EditorPaneProps {
  * the version the edits started from; a 409 means the file changed on GitHub
  * in between and opens the conflict dialog instead of overwriting.
  */
-export function EditorPane({ path, siteBaseUrl }: EditorPaneProps) {
+export function EditorPane({ path, siteBaseUrl, onDirtyChange }: EditorPaneProps) {
   const apiPath = encodePath(path);
   const queryClient = useQueryClient();
   // Always fetched fresh when a file is opened (gcTime 0) and never refetched
@@ -62,6 +63,9 @@ export function EditorPane({ path, siteBaseUrl }: EditorPaneProps) {
   }
 
   const dirty = base !== null && draft !== base.content;
+  useEffect(() => {
+    onDirtyChange?.(path, dirty || save.isPending);
+  }, [path, dirty, save.isPending, onDirtyChange]);
 
   async function saveDraft() {
     if (base === null || !dirty || saving.current) return;

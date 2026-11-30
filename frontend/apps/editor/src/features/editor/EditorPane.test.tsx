@@ -46,6 +46,13 @@ beforeEach(() => {
 });
 
 describe("EditorPane", () => {
+  it("reports unsaved edits so deletion can be blocked", async () => {
+    const user = userEvent.setup();
+    const onDirtyChange = vi.fn();
+    renderAt(<EditorPane path="SQL/count.sql" siteBaseUrl={undefined} onDirtyChange={onDirtyChange} />, "/edit/x");
+    await user.type(await screen.findByLabelText("Editor"), "!");
+    expect(onDirtyChange).toHaveBeenLastCalledWith("SQL/count.sql", true);
+  });
   it("shows the file, clean, with a link to its page on the site", async () => {
     renderPane();
 

@@ -23,7 +23,7 @@ phase in section 6 is meant to be executed as one or more focused work sessions.
 | 7 | Hosting | Keycloak: `https://auth-colmena.freeddns.org`, dedicated client. Editor at `https://snipcache.duckdns.org` on the Ubuntu 24.04 server, deployed like the Cestius apps (systemd-managed Kestrel behind nginx). Reading site on GitHub Pages. |
 | 8 | Non-Markdown files | Rendered as a page with the whole file in one highlighted code block, a copy-whole-file button and a raw download link. |
 | 9 | Naming | Markdown pages are named after the first H1, else the file name without extension. Other files are named with their full file name. No images, no tags in v1. |
-| 10 | Editor scope v1 | Open, edit, save, new file, new folder. Rename, move, delete and preview are phase 2. |
+| 10 | Editor scope v1 | Open, edit, save, create and delete files and folders. Rename, move and preview are backlog. |
 | 11 | Runtime | .NET 10 (LTS), Node 22.12 or newer (any even-numbered LTS; Node is build-time only), pnpm, React 19, TypeScript. |
 
 Two choices made while writing this plan, both easy to change:
@@ -106,6 +106,7 @@ One ASP.NET Core 10 minimal API project, `SnipCacheEditor`, plus the React SPA
   commit author.
 - Create folders by creating a `README.md` inside them (git has no empty
   folders; the README becomes the folder's index page on the site).
+- Delete files and folders recursively with confirmation and one commit.
 - Bot endpoint to save a snippet with an API key.
 
 Every push the editor makes triggers "Deploy SnipCache" in the content repo,
@@ -369,6 +370,12 @@ role policy `snipcache-editor`):
 | GET | `/api/files/{**path}` | | `{ path, sha, content, encoding: "utf-8" }`; 404; 413 above 1 MB |
 | PUT | `/api/files/{**path}` | `{ content, sha?, message? }` | `{ sha, commitSha, commitUrl }`; 201 on create; 409 when `sha` does not match the current one |
 | POST | `/api/folders` | `{ path, title? }` | creates `<path>/README.md` with `# <title or folder name>`; 409 if it exists |
+| POST | `/api/delete-snapshot` | `{ path, type }` | gets a current file or folder SHA for confirmation |
+| POST | `/api/delete` | `{ path, type, sha }` | deletes the item in one commit; 409 if it or the branch changed |
+
+Folder deletion includes descendants but refuses folders containing hidden entries or
+submodules, and refuses truncated trees. The branch update is non-forced; a concurrent
+branch change causes a conflict rather than overwriting it.
 
 Bot endpoint, API-key auth scheme, outside the CSRF guard:
 
@@ -448,7 +455,7 @@ path validation, title and message defaults, 409 mapping, endpoint tests with
   bundled locally (no CDN loader).
 - Routes: `/` (tree, empty editor, hint), `/edit/*` (deep link target),
   `/home` (sign-in landing), `/logged-out`, `/unauthorized`.
-- Layout: left pane tree with expand/collapse, "New file" and "New folder"
+- Layout: left pane tree with expand/collapse, "New file", "New folder" and "Delete"
   buttons; right pane Monaco with file name, dirty marker, Save button, link
   "View on site" built from `siteBaseUrl` and the same slug rule as
   prepare-content (`pageUrl` from the workspace package
@@ -462,6 +469,8 @@ path validation, title and message defaults, 409 mapping, endpoint tests with
 - Dialogs: new file (parent folder prefilled from the selected node, name with
   extension, optional title that seeds a `# Title` line for `.md`), new folder
   (parent, name, optional title). Both refresh the tree and open the new file.
+- Delete confirms the selected file or entire folder, then refreshes the tree.
+  Save or discard unsaved edits before deleting the open file or an ancestor folder.
 - `beforeunload` guard while dirty. Tree and file queries invalidate after
   every mutation.
 - Tests with Vitest and React Testing Library: tree rendering from a flat

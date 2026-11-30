@@ -85,6 +85,11 @@ which you opt into by changing both `@v1` and `builder_ref`.
 
 ## Connect the editor
 
+Select a file or folder in the editor tree and choose **Delete**. Confirming
+deletes the file, or the folder and everything inside it, in one commit.
+Save or discard unsaved edits first if the open file would be deleted. Folders
+containing hidden entries or submodules cannot be deleted from the editor.
+
 The editor (`https://snipcache.duckdns.org` for the owner's instance) writes
 to one content repo through the GitHub API, one commit per save; every save
 triggers "Deploy SnipCache". To link a site to it, set `editor_url` as above

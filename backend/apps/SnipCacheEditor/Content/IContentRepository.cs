@@ -21,4 +21,10 @@ public interface IContentRepository
     /// </summary>
     Task<SaveResult> PutFileAsync(
         string path, string content, string? sha, string message, CommitIdentity author, CancellationToken ct);
+
+    /// <summary>Returns the current item SHA after checking that deletion is safe.</summary>
+    Task<string> GetDeletionShaAsync(string path, NodeType type, CancellationToken ct);
+
+    /// <summary>Deletes an unchanged item in one commit, or throws a conflict.</summary>
+    Task DeleteAsync(string path, NodeType type, string sha, CommitIdentity author, CancellationToken ct);
 }

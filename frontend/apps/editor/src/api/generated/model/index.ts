@@ -7,6 +7,9 @@
 
 export * from './configResponse.ts';
 export * from './createFolderRequest.ts';
+export * from './deleteItemRequest.ts';
+export * from './deleteSnapshotRequest.ts';
+export * from './deleteSnapshotResponse.ts';
 export * from './fileResponse.ts';
 export * from './httpValidationProblemDetails.ts';
 export * from './httpValidationProblemDetailsErrors.ts';

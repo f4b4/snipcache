@@ -281,6 +281,61 @@ public sealed class EndpointTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    [Theory]
+    [InlineData("SQL/count.sql", NodeType.File)]
+    [InlineData("SQL", NodeType.Dir)]
+    public async Task Delete_CommitsAndRemovesSelectedItem(string path, NodeType type)
+    {
+        factory.Content.Seed("SQL/Nested/a.md", "nested");
+        factory.Content.Seed("SQL2/keep.md", "keep");
+        var client = factory.SignedIn();
+        var snapshot = await (await client.PostAsJsonAsync("/api/delete-snapshot", new DeleteSnapshotRequest(path, type), Ct))
+            .Content.ReadFromJsonAsync<DeleteSnapshotResponse>(Ct);
+
+        var response = await client.PostAsJsonAsync("/api/delete", new DeleteItemRequest(path, type, snapshot!.Sha), Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Null(await factory.Content.GetFileAsync("SQL/count.sql", Ct));
+        Assert.NotNull(await factory.Content.GetFileAsync("SQL2/keep.md", Ct));
+        Assert.Equal(type == NodeType.File, await factory.Content.GetFileAsync("SQL/Nested/a.md", Ct) is not null);
+        var commit = Assert.Single(factory.Content.Commits);
+        Assert.Equal(type == NodeType.File ? "Delete SQL/count.sql" : "Delete folder SQL", commit.Message);
+        Assert.Equal(new CommitIdentity("ada (display)", "ada@example.org"), commit.Author);
+    }
+
+    [Fact]
+    public async Task Delete_ChangedFolder_IsConflictAndPreservesFiles()
+    {
+        var client = factory.SignedIn();
+        var snapshot = await (await client.PostAsJsonAsync("/api/delete-snapshot",
+            new DeleteSnapshotRequest("SQL", NodeType.Dir), Ct)).Content.ReadFromJsonAsync<DeleteSnapshotResponse>(Ct);
+        factory.Content.Seed("SQL/new.md", "new");
+
+        var response = await client.PostAsJsonAsync("/api/delete", new DeleteItemRequest("SQL", NodeType.Dir, snapshot!.Sha), Ct);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.NotNull(await factory.Content.GetFileAsync("SQL/new.md", Ct));
+        Assert.Empty(factory.Content.Commits);
+    }
+
+    [Fact]
+    public async Task Delete_HiddenContentAndInvalidRequests_AreRejected()
+    {
+        factory.Content.Seed("SQL/.private/key", "secret");
+        var client = factory.SignedIn();
+        var snapshot = await client.PostAsJsonAsync("/api/delete-snapshot", new DeleteSnapshotRequest("SQL", NodeType.Dir), Ct);
+        var dotPath = await client.PostAsJsonAsync("/api/delete-snapshot", new DeleteSnapshotRequest(".github", NodeType.Dir), Ct);
+        var missingType = await client.PostAsJsonAsync("/api/delete", new { path = "README.md", sha = "x" }, Ct);
+        client.DefaultRequestHeaders.Remove("X-CSRF");
+        var noCsrf = await client.PostAsJsonAsync("/api/delete", new DeleteItemRequest("README.md", NodeType.File, "x"), Ct);
+
+        Assert.Equal(HttpStatusCode.Conflict, snapshot.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, dotPath.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, missingType.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, noCsrf.StatusCode);
+        Assert.Empty(factory.Content.Commits);
+    }
 }
 
 // Auth:RequiredRole restricts the editor to users holding the role in the roles claim.

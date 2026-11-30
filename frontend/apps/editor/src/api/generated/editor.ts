@@ -26,6 +26,9 @@ import type {
 import type {
   ConfigResponse,
   CreateFolderRequest,
+  DeleteItemRequest,
+  DeleteSnapshotRequest,
+  DeleteSnapshotResponse,
   FileResponse,
   HttpValidationProblemDetails,
   ProblemDetails,
@@ -504,5 +507,169 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getCreateFolderMutationOptions(options), queryClient);
+    }
+
+export const getGetDeleteSnapshotUrl = () => {
+
+
+
+
+  return `/api/delete-snapshot`
+}
+
+export const getDeleteSnapshot = async (deleteSnapshotRequest: DeleteSnapshotRequest, options?: Parameters<typeof apiFetchMutator>[1]): Promise<DeleteSnapshotResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetchMutator<DeleteSnapshotResponse>(getGetDeleteSnapshotUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(deleteSnapshotRequest)
+  }
+);}
+
+
+
+
+
+export const getGetDeleteSnapshotMutationKey = () => ['getDeleteSnapshot'] as const;
+
+export const getGetDeleteSnapshotMutationOptions = <TError = HttpValidationProblemDetails | ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof getDeleteSnapshot>>, TError,GetDeleteSnapshotMutationVariables, TContext>, request?: SecondParameter<typeof apiFetchMutator>}
+): UseMutationOptions<Awaited<ReturnType<typeof getDeleteSnapshot>>, TError,GetDeleteSnapshotMutationVariables, TContext> => {
+
+const mutationKey = getGetDeleteSnapshotMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof getDeleteSnapshot>>, GetDeleteSnapshotMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  getDeleteSnapshot(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GetDeleteSnapshotMutationResult = NonNullable<Awaited<ReturnType<typeof getDeleteSnapshot>>>
+    export type GetDeleteSnapshotMutationBody = DeleteSnapshotRequest
+    export type GetDeleteSnapshotMutationError = HttpValidationProblemDetails | ProblemDetails
+    export type GetDeleteSnapshotMutationVariables = {data: DeleteSnapshotRequest}
+
+    export const useGetDeleteSnapshot = <TError = HttpValidationProblemDetails | ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof getDeleteSnapshot>>, TError,GetDeleteSnapshotMutationVariables, TContext>, request?: SecondParameter<typeof apiFetchMutator>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof getDeleteSnapshot>>,
+        TError,
+        GetDeleteSnapshotMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGetDeleteSnapshotMutationOptions(options), queryClient);
+    }
+
+export const getDeleteItemUrl = () => {
+
+
+
+
+  return `/api/delete`
+}
+
+export const deleteItem = async (deleteItemRequest: DeleteItemRequest, options?: Parameters<typeof apiFetchMutator>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetchMutator<void>(getDeleteItemUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(deleteItemRequest)
+  }
+);}
+
+
+
+
+
+export const getDeleteItemMutationKey = () => ['deleteItem'] as const;
+
+export const getDeleteItemMutationOptions = <TError = HttpValidationProblemDetails | ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteItem>>, TError,DeleteItemMutationVariables, TContext>, request?: SecondParameter<typeof apiFetchMutator>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteItem>>, TError,DeleteItemMutationVariables, TContext> => {
+
+const mutationKey = getDeleteItemMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteItem>>, DeleteItemMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  deleteItem(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteItemMutationResult = NonNullable<Awaited<ReturnType<typeof deleteItem>>>
+    export type DeleteItemMutationBody = DeleteItemRequest
+    export type DeleteItemMutationError = HttpValidationProblemDetails | ProblemDetails
+    export type DeleteItemMutationVariables = {data: DeleteItemRequest}
+
+    export const useDeleteItem = <TError = HttpValidationProblemDetails | ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteItem>>, TError,DeleteItemMutationVariables, TContext>, request?: SecondParameter<typeof apiFetchMutator>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteItem>>,
+        TError,
+        DeleteItemMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteItemMutationOptions(options), queryClient);
     }
 

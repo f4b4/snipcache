@@ -111,6 +111,41 @@ public sealed class InMemoryContentRepository(IOptions<GitHubOptions> options) :
         }
     }
 
+    public Task<string> GetDeletionShaAsync(string path, NodeType type, CancellationToken ct)
+    {
+        lock (gate) return Task.FromResult(DeletionSha(path, type));
+    }
+
+    public Task DeleteAsync(string path, NodeType type, string sha, CommitIdentity author, CancellationToken ct)
+    {
+        lock (gate)
+        {
+            if (DeletionSha(path, type) != sha)
+                throw new ContentConflictException($"{path} changed on GitHub since deletion was requested.");
+            var removed = type == NodeType.File
+                ? new[] { path }
+                : files.Keys.Where(p => p.StartsWith(path + "/", StringComparison.Ordinal)).ToArray();
+            foreach (var file in removed) files.Remove(file);
+            var message = $"Delete {(type == NodeType.Dir ? "folder " : "")}{path}";
+            var commitSha = Convert.ToHexStringLower(SHA1.HashData(Encoding.UTF8.GetBytes($"{commits.Count}\n{path}\n{message}")));
+            commits.Add(new FakeCommit(commitSha, path, message, author));
+            return Task.CompletedTask;
+        }
+    }
+
+    private string DeletionSha(string path, NodeType type)
+    {
+        if (type == NodeType.File && files.TryGetValue(path, out var content)) return BlobSha(content);
+        if (type == NodeType.Dir)
+        {
+            var matching = files.Where(p => p.Key.StartsWith(path + "/", StringComparison.Ordinal)).ToArray();
+            if (matching.Any(p => !ContentPath.IsVisible(p.Key)))
+                throw new ContentConflictException($"{path} contains hidden files or submodules and cannot be deleted in the editor.");
+            if (matching.Length > 0)
+                return BlobSha(string.Join('\n', matching.Select(p => $"{p.Key}\0{BlobSha(p.Value)}")));
+        }
+        throw new ContentConflictException($"{path} no longer exists as the selected type.");
+    }
     private static IEnumerable<string> ParentPaths(string path)
     {
         for (var slash = path.IndexOf('/'); slash > 0; slash = path.IndexOf('/', slash + 1))
