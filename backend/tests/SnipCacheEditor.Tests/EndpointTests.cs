@@ -34,12 +34,16 @@ public sealed class EndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    [Fact]
-    public async Task Health_IsAnonymous()
+    [Theory]
+    [InlineData("/health")]
+    [InlineData("/api/health")]
+    public async Task Health_IsAnonymousPlainText(string url)
     {
-        var response = await factory.CreateClient().GetAsync("/health", Ct);
+        var response = await factory.CreateClient().GetAsync(url, Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/plain", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("Healthy", await response.Content.ReadAsStringAsync(Ct));
     }
 
     [Fact]

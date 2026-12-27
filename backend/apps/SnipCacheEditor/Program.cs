@@ -54,6 +54,9 @@ if (app.Environment.IsDevelopment() && !authConfigured)
     DevAuthEndpoints.Map(app);
 
 app.MapHealthChecks("/health");
+// Same check under /api, the prefix nginx proxies, so it can be tested through HTTPS. Mapped
+// outside the /api group: anonymous.
+app.MapHealthChecks("/api/health");
 
 var api = app.MapGroup("/api")
     .RequireAuthorization(EditorAuthorization.PolicyName)
