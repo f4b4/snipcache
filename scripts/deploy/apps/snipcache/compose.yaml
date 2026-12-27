@@ -1,0 +1,33 @@
+# SnipCache backend in Microsoft's unmodified ASP.NET Core image.
+# Installed as /etc/snipcache/compose.yaml; IMAGE, RELEASE, APP_UID and APP_GID come from
+# /etc/snipcache/.env, which tank-app writes. The ${...:-...} defaults are for production;
+# override them only to run a trial copy next to it.
+services:
+  app:
+    container_name: ${CONTAINER:-snipcache}
+    image: ${IMAGE:?}
+    command: ["dotnet", "SnipCacheEditor.dll"]
+    working_dir: /app
+    user: "${APP_UID:?}:${APP_GID:?}"
+    network_mode: host
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://127.0.0.1:${PORT:-5004}
+      ASPNETCORE_HTTP_PORTS: ""
+      DOTNET_PRINT_TELEMETRY_MESSAGE: "false"
+    env_file:
+      - path: /etc/snipcache/secrets.env
+        format: raw
+    volumes:
+      - /opt/snipcache/releases/${RELEASE:?}:/app:ro
+      - ${DATA_DIR:-/var/lib/snipcache/data}:/var/lib/snipcache/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    logging:
+      driver: journald
+      options:
+        tag: snipcache

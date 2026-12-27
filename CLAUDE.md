@@ -128,7 +128,8 @@ dotnet test --project backend/tests/SnipCacheEditor.Tests
   (committed; Orval reads it in phase 4). Commit it with every API change.
   The generator starts the host without secrets, so GitHub settings are not
   validated under `GetDocument.Insider`.
-- Health check: `GET /health` (anonymous, not proxied by nginx).
+- Health check: `GET /health` (local) and `GET /api/health` (the same check, proxied by
+  nginx), both anonymous.
 - Bot API (`POST /bot/snippets`, [doc/bot-api.md](doc/bot-api.md)): needs
   `Bot:ApiKey` (32+ characters, user-secrets in development, e.g.
   `dotnet user-secrets set Bot:ApiKey "$(openssl rand -base64 32)" --project
@@ -167,19 +168,20 @@ pnpm --filter editor generate:api       # Orval: openapi.json → src/api/genera
   textarea; Vitest runs `frontend/**` under jsdom and `site/**` plus
   `content-rules` under Node (projects in `vitest.config.ts`).
 
-Deployment (`scripts/deploy`, plan section 4.5, details in
-[scripts/deploy/README.md](scripts/deploy/README.md)): PowerShell 7, ssh alias
-`tank` with passwordless sudo.
+Deployment (`scripts/deploy`, details in
+[scripts/deploy/README.md](scripts/deploy/README.md)): bash, with the shared tools
+from the sibling repo `/home/chris/Projects/tank-ops`; ssh alias `tank` with
+passwordless sudo.
 
 ```sh
-pnpm deploy:snipcache                   # = pwsh ./scripts/deploy/deploy.ps1 snipcache (client + server)
-pwsh ./scripts/deploy/deploy.ps1 snipcache -Setup        # first time / after cert or token changes
-pwsh ./scripts/deploy/deploy.ps1 snipcache -ServerOnly   # also -ClientOnly, -ConfigOnly
+pnpm deploy:snipcache                   # build client + server, switch tank to the new release
+../../../tank-ops/bin/rollback snipcache     # back to the previous release
 ```
 
-- Server: Kestrel on `127.0.0.1:5004`, `/opt/snipcache`, `/var/www/snipcache`,
-  `/var/lib/snipcache/data` (logs, dp-keys); prod config in
-  `scripts/deploy/apps/snipcache/appsettings.Production.json` (Keycloak realm
+- Server: Microsoft's `aspnet:11.0` image, unmodified, on `127.0.0.1:5004`; the
+  publish output is mounted read-only from `/opt/snipcache/releases/<time>`, the SPA is
+  `/var/www/snipcache/current`, `/var/lib/snipcache/data` holds logs and dp-keys. Prod
+  config in `scripts/deploy/apps/snipcache/appsettings.Production.json` (Keycloak realm
   `cestius`, `Auth:RequiredRole=snipcache-editor`).
 - Secrets only on the server: `/etc/snipcache/secrets.env` (`GitHub__Token`,
   `Bot__ApiKey`; installed once from `secrets.env.example`) and

@@ -1,7 +1,7 @@
 #!/bin/sh
 # DuckDNS updater: points <name>.duckdns.org at this host (AAAA + A).
 #
-# Installed by lib/setup.sh as /usr/local/bin/duckdns-update and run by
+# Installed by hand (see ../README.md) as /usr/local/bin/duckdns-update and run by
 # duckdns@<name>.timer every 5 minutes. API: https://www.duckdns.org/spec.jsp
 #
 #   IPv6: the host's own global address (not a privacy/temporary one) on the

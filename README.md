@@ -42,7 +42,7 @@ owner's server, DNS via DuckDNS). Deploys use PowerShell 7 and an ssh alias
 `tank`:
 
 ```sh
-pnpm deploy:snipcache                 # = pwsh ./scripts/deploy/deploy.ps1 snipcache
+pnpm deploy:snipcache                 # build and release to tank (needs ../../../tank-ops)
 ```
 
 First-time setup, secrets, DuckDNS and HTTPS: [scripts/deploy/README.md](scripts/deploy/README.md).

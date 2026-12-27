@@ -10,7 +10,7 @@
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "deploy:snipcache": "pwsh ./scripts/deploy/deploy.ps1 snipcache"
+    "deploy:snipcache": "../../../tank-ops/bin/deploy scripts/deploy/apps/snipcache"
   },
   "engines": {
     "node": ">=22.12"

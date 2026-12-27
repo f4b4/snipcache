@@ -501,6 +501,10 @@ Implementation notes (phase 4):
 
 ### 4.5 Deployment
 
+> Superseded: SnipCache now runs in a container and is deployed with `tank-ops`, see
+> [scripts/deploy/README.md](../scripts/deploy/README.md). The text below describes the
+> first version (systemd, PowerShell).
+
 Copy `scripts/deploy` from Cestius and add `apps/snipcache.ps1` plus the
 `apps/snipcache/` assets (details: [scripts/deploy/README.md](../scripts/deploy/README.md)):
 
