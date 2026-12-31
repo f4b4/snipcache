@@ -27,7 +27,7 @@ open from its "done when": a `curl` save against the real repo (needs a
 deployed editor or a local run with the PAT). **Phase 6 (deployment)** is in
 progress: `scripts/deploy` (copied from Cestius) with the `snipcache` app
 config, nginx site, systemd unit, secrets template and a DuckDNS updater for
-`snipcache.duckdns.org` (replaces the planned `snipcache.freeddns.org`).
+`snipcache.cestius.org` (replaces the planned `snipcache.freeddns.org`).
 Still open: server provisioning, Keycloak client, first deploy, `editor_url`
 in the content repo and the end-to-end check.
 
@@ -186,8 +186,8 @@ pnpm deploy:snipcache                   # build client + server, switch tank to 
 - Secrets only on the server: `/etc/snipcache/secrets.env` (`GitHub__Token`,
   `Bot__ApiKey`; installed once from `secrets.env.example`) and
   `/etc/duckdns/snipcache.token`. Never commit the DuckDNS token (public repo).
-- `duckdns@snipcache.timer` updates AAAA (stable global IPv6) and A (router's
-  public IPv4, detected by DuckDNS) every 5 minutes.
+- DNS: `snipcache.cestius.org` is a CNAME to `home.cestius.org` (Cloudflare, DNS only).
+  `duckdns@snipcache.timer` only serves the old address, which redirects.
 - The `/api` policy names the cookie scheme so a missing session is 401, not
   the OIDC redirect (covered by `KeycloakChallengeTests`).
 
@@ -218,7 +218,7 @@ and the editor (`backend/` ASP.NET Core 10 minimal API, `frontend/` React + Mona
 A **template repo** (`snipcache-template`) is what users clone; it contains only
 folders of snippet files plus one workflow named **"Deploy SnipCache"** that builds
 the site and a Pagefind search index on every push and publishes to GitHub Pages.
-The **editor** at `https://snipcache.duckdns.org` authenticates with Keycloak
+The **editor** at `https://snipcache.cestius.org` authenticates with Keycloak
 (BFF pattern: OIDC code flow + PKCE on the server, HttpOnly cookie, CSRF header),
 reads and writes the content repo through the GitHub REST API via Octokit.net (one
 commit per save), and offers a bot endpoint `POST /bot/snippets` with an API key.

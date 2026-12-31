@@ -37,12 +37,12 @@ dotnet test --solution SnipCache.slnx
 
 ## Deployment
 
-The editor runs at `https://snipcache.duckdns.org` (systemd + nginx on the
-owner's server, DNS via DuckDNS). Deploys use PowerShell 7 and an ssh alias
+The editor runs at `https://snipcache.cestius.org` (systemd + nginx on the
+owner's server, DNS via Cloudflare). Deploys use PowerShell 7 and an ssh alias
 `tank`:
 
 ```sh
 pnpm deploy:snipcache                 # build and release to tank (needs ../../../tank-ops)
 ```
 
-First-time setup, secrets, DuckDNS and HTTPS: [scripts/deploy/README.md](scripts/deploy/README.md).
+First-time setup, secrets, DNS and HTTPS: [scripts/deploy/README.md](scripts/deploy/README.md).
